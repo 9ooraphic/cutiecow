@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>wishlist</title>
+    <link rel="stylesheet" href="assets/css/style2.css">
+    
+</head>
+<body>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.2.0/firebase-app.js";
+        import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/11.2.0/firebase-database.js";
+      
+        const firebaseConfig = {
+          apiKey: "AIzaSyBqFI869fNpWOLI5GKzYBmPlyIOdPua0VM",
+          authDomain: "soap-beb4d.firebaseapp.com",
+          databaseURL: "https://soap-beb4d-default-rtdb.firebaseio.com",
+          projectId: "soap-beb4d",
+          storageBucket: "soap-beb4d.firebasestorage.app",
+          messagingSenderId: "937077807177",
+          appId: "1:937077807177:web:1ccb0e2226059b88570798",
+          measurementId: "G-LMR6KHYTHN"
+        };
+      
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+      
+        function loadWishes() {
+            const wishContainer = document.getElementById("wish-container");
+            const wishesRef = ref(db, "wishes");
+            const soapButton = document.querySelector(".soap-button"); // 🟢 비누 버튼 가져오기
+      
+            onValue(wishesRef, (snapshot) => {
+                wishContainer.innerHTML = ""; // 기존 내용 초기화
+            // 🟢 비누 버튼 위치 감지
+            const buttonRect = soapButton.getBoundingClientRect();
+            const buttonLeft = buttonRect.left;
+            const buttonTop = buttonRect.top;
+            const buttonRight = buttonRect.right;
+            const buttonBottom = buttonRect.bottom;
+
+                
+                snapshot.forEach((childSnapshot) => {
+                    let wishText = childSnapshot.val(); // 소원 텍스트 가져오기
+      
+                    let wishBubble = document.createElement("div");
+                    wishBubble.classList.add("wish-bubble");
+                    wishBubble.textContent = wishText;
+
+                    
+      
+                    // 랜덤 위치 설정 (화면 밖으로 안 나가게)
+                    let x = Math.random() * 80 + 10;
+                    let y = Math.random() * 80 + 10;
+                    
+      
+                    wishBubble.style.left = `${x}vw`;
+                    wishBubble.style.top = `${y}vh`;
+
+                     // 🚀 랜덤 애니메이션 속도 설정 (4~8초 사이)
+            let randomDuration = Math.random() * 3 + 2; // 4s ~ 8s
+            wishBubble.style.animation = `floatAnimation ${randomDuration}s infinite ease-in-out alternate`;
+
+            // 🚀 랜덤한 방향 설정
+            let randomDirectionX = Math.random() > 0.5 ? 1 : -1;
+            let randomDirectionY = Math.random() > 0.5 ? 1 : -1;
+            wishBubble.style.setProperty('--directionX', randomDirectionX);
+            wishBubble.style.setProperty('--directionY', randomDirectionY);
+      
+                    wishContainer.appendChild(wishBubble);
+                });
+            });
+        }
+      
+        // ✅ 페이지가 로드될 때 소원 목록 불러오기
+        window.onload = loadWishes;
+      </script>
+      
+    <div class="video-background">
+    <iframe width="560" height="315" src="https://www.youtube.com/embed/3PmVJQUCm4E?enablejsapi=1&autoplay=1&mute=1&controls=0&modestbranding=1&rel=0&showinfo=0&fs=0&disablekb=1"
+    id="youtube-video"
+    frameborder="0" 
+    allow="autoplay; encrypted-media"
+    allowfullscreen></iframe>
+   
+</div>
+
+
+    <h1></h1>
+    <div id="wish-container"></div> <!-- 소원이 랜덤하게 떠다닐 컨테이너 -->
+</div>
+<div class="soap-button">
+<a href="index.html">
+    <img id="soap-icon" src="assets/images/soapbutton.png" alt="비누 버튼">
+</a>
+
+</body>
+<script>
+    var player;
+    function onYouTubeIframeAPIReady() {
+        player = new YT.Player('youtube-video', {
+            events: {
+                'onReady': onPlayerReady,
+                'onStateChange': onPlayerStateChange
+            }
+        });
+    }
+
+    function onPlayerReady(event) {
+        if (!isMobile()) {
+            event.target.playVideo();
+            event.target.seekTo(20); // 20초부터 시작
+        }
+    }
+
+    function onPlayerStateChange(event) {
+        if (event.data == YT.PlayerState.PLAYING) {
+            setInterval(() => {
+                let currentTime = player.getCurrentTime();
+                if (currentTime >= 106) { // 106초(1분 46초)에 도달하면
+                    player.seekTo(20); // 20초로 다시 이동
+                }
+            }, 1000);
+        }
+    }
+
+    function isMobile() {
+        return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+    }
+
+    if (isMobile()) {
+        document.getElementById("youtube-video").style.pointerEvents = "none"; // 초기에는 클릭 방지
+
+        document.addEventListener("touchstart", () => {
+            if (player) {
+                document.getElementById("youtube-video").style.pointerEvents = "auto"; // 클릭 가능하도록 변경
+                player.playVideo();
+            }
+        });
+    }
+
+// 유튜브 API 로드
+var tag = document.createElement('script');
+tag.src = "https://www.youtube.com/iframe_api";
+var firstScriptTag = document.getElementsByTagName('script')[0];
+firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+
+
+
+</html>
