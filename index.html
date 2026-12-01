@@ -24,9 +24,13 @@
   .btn { top: max(14px, env(safe-area-inset-top)); color: #335; background: rgba(255,255,255,.88); padding: 10px 15px; cursor: pointer; z-index: 20; }
   .link { top: max(22px, calc(env(safe-area-inset-top) + 8px)); background: none; color: #fff; padding: 4px 2px; border-radius: 0; font-size: 15px; font-weight: 400;
     text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; cursor: pointer; z-index: 20; }
-  #speed { left: 50%; transform: translateX(-50%); top: max(22px, calc(env(safe-area-inset-top) + 8px)); display: flex; flex-direction: column; align-items: center; gap: 9px; z-index: 20; opacity: 0; pointer-events: none; transition: opacity .4s; }
+  #speed { left: 50%; transform: translateX(-50%); top: max(22px, calc(env(safe-area-inset-top) + 8px)); display: flex; flex-direction: column; align-items: center; gap: 20px; z-index: 20; opacity: 0; pointer-events: none; transition: opacity .4s; }
   #speed .row { display: flex; gap: 12px; }
-  #speed .note { font: 400 12px/1 -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; letter-spacing: .04em; color: rgba(255,255,255,.85); white-space: nowrap; }
+  /* 화면 중앙 안내 문구: 천천히 2번 깜박이고 사라짐 */
+  #soundNote { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 15; pointer-events: none; white-space: nowrap;
+    font: 700 12px/1 -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; letter-spacing: .04em; color: #fff; opacity: 0; }
+  #soundNote.blink { animation: noteBlink 1.8s ease-in-out 2 both; }
+  @keyframes noteBlink { 0% { opacity: 0; } 50% { opacity: 1; } 100% { opacity: 0; } }
   #speed.on { opacity: 1; pointer-events: auto; }
   #speed button { background: none; border: 0; padding: 4px 1px; font: 400 14px/1 -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; color: rgba(255,255,255,.6); cursor: pointer; }
   #speed button.act { color: #fff; text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; }
@@ -62,10 +66,11 @@
 <canvas id="gl"></canvas>
 <canvas id="stamps"></canvas>
 <div id="dim"></div>
+<div id="soundNote">소리를 켜고 감상해주세요</div>
 <div id="crawl"><div id="crawlPlane"><div id="crawlCol"></div></div></div>
 <div id="hint" class="ui">화면을 터치하면 소설이 시작됩니다.</div>
 <button id="stopStory" class="ui link" aria-label="스토리 끄기">✕</button>
-<div id="speed" class="ui"><div class="row"><button data-r="0.5">0.5x</button><button data-r="0.75">0.75x</button><button data-r="1" class="act">1x</button><button data-r="1.5">1.5x</button><button data-r="1.75">1.75x</button></div><div class="note">소리를 켜고 감상하세요</div></div>
+<div id="speed" class="ui"><div class="row"><button data-r="0.5">0.5x</button><button data-r="0.75">0.75x</button><button data-r="1" class="act">1x</button><button data-r="1.5">1.5x</button><button data-r="1.75">1.75x</button></div></div>
 <button id="clear" class="ui link">reset</button>
 <button id="novel" class="ui link">novel</button>
 
@@ -345,10 +350,23 @@
     speedEl.querySelectorAll('button').forEach(x => x.classList.toggle('act', x === b)); });
   const hintEl = document.getElementById('hint'), stopBtn = document.getElementById('stopStory'), novelBtn = document.getElementById('novel');
   let bgmOn = false, stopped = false, loopTimer = null;
-  const startBgm = () => { if (bgmOn || stopped) return; bgm.play().then(() => { bgmOn = true; hintEl.style.opacity = 0; }).catch(e => { if (e && e.name !== 'NotAllowedError') window.__dbg && window.__dbg('소리 재생 실패: ' + e.name); }); };
+  let intro = false;
+  const noteEl = document.getElementById('soundNote');
+  const startBgm = () => {
+    if (bgmOn || stopped || intro) return;
+    intro = true; hintEl.style.opacity = 0;
+    // 터치 순간에 한 번 재생했다 멈춰서(무음) 브라우저의 재생 잠금을 풀어 둠 → 깜박임 뒤에 소리 시작 가능
+    bgm.muted = true; bgm.play().then(() => { bgm.pause(); bgm.currentTime = 0; bgm.muted = false; }).catch(() => { bgm.muted = false; });
+    stopBtn.classList.add('on'); speedEl.classList.add('on'); dim.classList.add('on');   // 깜박일 때부터 반투명 검정 깔기
+    noteEl.classList.remove('blink'); void noteEl.offsetWidth; noteEl.classList.add('blink');
+  };
+  noteEl.addEventListener('animationend', () => {
+    if (!intro) return; intro = false; if (stopped) return;
+    bgm.muted = false; bgm.currentTime = 0;
+    bgm.play().then(() => { bgmOn = true; }).catch(e => { if (e && e.name !== 'NotAllowedError') window.__dbg && window.__dbg('소리 재생 실패: ' + e.name); });
+  });
   bgm.addEventListener('ended', () => { loopTimer = setTimeout(() => { if (!stopped) bgm.play().catch(() => {}); }, 4000); });
-  startBgm();
-  const stopStory = () => { stopped = true; clearTimeout(loopTimer); bgm.pause(); bgm.currentTime = 0; hintEl.style.opacity = 0;
+  const stopStory = () => { stopped = true; intro = false; noteEl.classList.remove('blink'); bgm.muted = false; clearTimeout(loopTimer); bgm.pause(); bgm.currentTime = 0; hintEl.style.opacity = 0;
     crawl.classList.remove('on'); dim.classList.remove('on'); stopBtn.classList.remove('on'); speedEl.classList.remove('on'); novelBtn.classList.add('on'); };
   novelBtn.onclick = e => { e.stopPropagation(); clearTimeout(loopTimer); stopped = false; bgm.currentTime = 0; bgm.play().then(() => { bgmOn = true; }).catch(() => {}); };
   stopBtn.onclick = e => { e.stopPropagation(); stopStory(); };
@@ -370,7 +388,7 @@
   document.fonts.ready.then(layoutCrawl); layoutCrawl();
   addEventListener('resize', layoutCrawl);
   const dim = document.getElementById('dim');
-  bgm.addEventListener('play', () => { if (stopped) return; crawl.classList.add('on'); dim.classList.add('on'); stopBtn.classList.add('on'); speedEl.classList.add('on'); novelBtn.classList.remove('on'); });
+  bgm.addEventListener('play', () => { if (stopped || intro) return; crawl.classList.add('on'); dim.classList.add('on'); stopBtn.classList.add('on'); speedEl.classList.add('on'); novelBtn.classList.remove('on'); });
   bgm.addEventListener('ended', () => { crawl.classList.remove('on'); dim.classList.remove('on'); stopBtn.classList.remove('on'); speedEl.classList.remove('on'); novelBtn.classList.add('on'); });
   const ft = /crawlt=([\d.]+)/.exec(location.hash), fakeT = ft ? parseFloat(ft[1]) : null;
   if (fakeT !== null) { crawl.classList.add('on'); dim.classList.add('on'); }
