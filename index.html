@@ -24,7 +24,9 @@
   .btn { top: max(14px, env(safe-area-inset-top)); color: #335; background: rgba(255,255,255,.88); padding: 10px 15px; cursor: pointer; z-index: 20; }
   .link { top: max(22px, calc(env(safe-area-inset-top) + 8px)); background: none; color: #fff; padding: 4px 2px; border-radius: 0; font-size: 15px; font-weight: 400;
     text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; cursor: pointer; z-index: 20; }
-  #speed { left: 50%; transform: translateX(-50%); top: max(22px, calc(env(safe-area-inset-top) + 8px)); display: flex; gap: 12px; z-index: 20; opacity: 0; pointer-events: none; transition: opacity .4s; }
+  #speed { left: 50%; transform: translateX(-50%); top: max(22px, calc(env(safe-area-inset-top) + 8px)); display: flex; flex-direction: column; align-items: center; gap: 9px; z-index: 20; opacity: 0; pointer-events: none; transition: opacity .4s; }
+  #speed .row { display: flex; gap: 12px; }
+  #speed .note { font: 400 12px/1 -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; letter-spacing: .04em; color: rgba(255,255,255,.85); white-space: nowrap; }
   #speed.on { opacity: 1; pointer-events: auto; }
   #speed button { background: none; border: 0; padding: 4px 1px; font: 400 14px/1 -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; color: rgba(255,255,255,.6); cursor: pointer; }
   #speed button.act { color: #fff; text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; }
@@ -63,7 +65,7 @@
 <div id="crawl"><div id="crawlPlane"><div id="crawlCol"></div></div></div>
 <div id="hint" class="ui">화면을 터치하면 소설이 시작됩니다.</div>
 <button id="stopStory" class="ui link" aria-label="스토리 끄기">✕</button>
-<div id="speed" class="ui"><button data-r="0.5">0.5x</button><button data-r="0.75">0.75x</button><button data-r="1" class="act">1x</button><button data-r="1.5">1.5x</button><button data-r="1.75">1.75x</button></div>
+<div id="speed" class="ui"><div class="row"><button data-r="0.5">0.5x</button><button data-r="0.75">0.75x</button><button data-r="1" class="act">1x</button><button data-r="1.5">1.5x</button><button data-r="1.75">1.75x</button></div><div class="note">Please turn on the sound</div></div>
 <button id="clear" class="ui link">reset</button>
 <button id="novel" class="ui link">novel</button>
 
