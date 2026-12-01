@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>처방전 연</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    background: linear-gradient(180deg, #3f95ee 0%, #7cc2fa 38%, #b9e1ff 72%, #eaf7ff 100%);
+  }
+  .cloud { position: fixed; left: -40vw; width: 34vw; min-width: 180px; height: 9vw; min-height: 50px; border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(255,255,255,.95) 0%, rgba(255,255,255,.7) 45%, rgba(255,255,255,0) 72%);
+    filter: blur(6px); animation: drift linear infinite; pointer-events: none; }
+  @keyframes drift { to { transform: translateX(190vw); } }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #gl { touch-action: none; cursor: grab; }
+  #gl.drag { cursor: grabbing; }
+  #stamps { pointer-events: none; z-index: 9; }
+  .ui { position: fixed; font: 600 13px/1 system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif; border: 0; border-radius: 99px; }
+  #hint { left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); color: #fff; font-weight: 800;
+    background: none; text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; padding: 9px 4px; pointer-events: none; transition: opacity .6s; white-space: nowrap; }
+  .btn { top: max(14px, env(safe-area-inset-top)); color: #335; background: rgba(255,255,255,.88); padding: 10px 15px; cursor: pointer; z-index: 20; }
+  .link { top: max(22px, calc(env(safe-area-inset-top) + 8px)); background: none; color: #fff; padding: 4px 2px; border-radius: 0; font-size: 15px; font-weight: 400;
+    text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; cursor: pointer; z-index: 20; }
+  #speed { left: 50%; transform: translateX(-50%); top: max(22px, calc(env(safe-area-inset-top) + 8px)); display: flex; gap: 12px; z-index: 20; opacity: 0; pointer-events: none; transition: opacity .4s; }
+  #speed.on { opacity: 1; pointer-events: auto; }
+  #speed button { background: none; border: 0; padding: 4px 1px; font: 400 14px/1 -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; color: rgba(255,255,255,.6); cursor: pointer; }
+  #speed button.act { color: #fff; text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; }
+  #novel { left: max(14px, env(safe-area-inset-left)); opacity: 0; pointer-events: none; transition: opacity .4s; }
+  #novel.on { opacity: 1; pointer-events: auto; }
+  #stopStory { left: max(14px, env(safe-area-inset-left)); text-decoration: none; font-size: 24px; line-height: 1; padding: 2px 6px; top: max(16px, calc(env(safe-area-inset-top) + 2px)); opacity: 0; pointer-events: none; transition: opacity .4s; }
+  #stopStory.on { opacity: 1; pointer-events: auto; }
+  /* 스타워즈 오프닝 크롤 (연 앞에 겹쳐서) */
+  #crawl { position: fixed; inset: 0; perspective: 520px; perspective-origin: 50% 35%; overflow: hidden; pointer-events: none;
+    opacity: 0; transition: opacity 1.2s; z-index: 10;
+    -webkit-mask-image: linear-gradient(to top, transparent 0, #000 12%, #000 55%, transparent 96%);
+            mask-image: linear-gradient(to top, transparent 0, #000 12%, #000 55%, transparent 96%); }
+  #crawl.on { opacity: 1; }
+  #dim { position: fixed; inset: 0; background: rgba(0,0,0,.50); opacity: 0; transition: opacity 1.2s; pointer-events: none; z-index: 8; }
+  #dim.on { opacity: 1; }
+  #crawlPlane { position: absolute; left: 50%; bottom: 5vh; width: var(--cw); height: 2600px; margin-left: calc(var(--cw) / -2);
+    transform-origin: 50% 100%; transform: rotateX(42deg); transform-style: preserve-3d; }
+  #crawlCol { position: absolute; left: 0; top: 0; width: 100%; will-change: transform; }
+  #crawlCol .q { font-family: Georgia, 'Times New Roman', 'Apple Myungjo', serif; font-weight: 400; letter-spacing: 0; padding: 0 .08em; }
+  #crawlCol p { position: absolute; left: 50%; width: calc(100% / 1.5); margin: 0 0 0 calc(-50% / 1.5); transform: scaleX(1.5); text-align: center; word-break: keep-all;
+    font-family: -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Segoe UI', sans-serif; font-weight: 400; line-height: 1.55;
+    font-size: var(--cf); color: #fff; letter-spacing: .0.2em;
+    }
+  #clear { right: max(14px, env(safe-area-inset-right)); opacity: 0; pointer-events: none; transition: opacity .3s; }
+  #clear.on { opacity: 1; pointer-events: auto; }
+</style>
+</head>
+<body>
+<div class="cloud" style="top:8%;  animation-duration:95s;  animation-delay:-30s"></div>
+<div class="cloud" style="top:26%; animation-duration:140s; animation-delay:-90s; opacity:.8"></div>
+<div class="cloud" style="top:52%; animation-duration:110s; animation-delay:-10s; opacity:.9"></div>
+<div class="cloud" style="top:74%; animation-duration:160s; animation-delay:-120s; opacity:.7"></div>
+<canvas id="gl"></canvas>
+<canvas id="stamps"></canvas>
+<div id="dim"></div>
+<div id="crawl"><div id="crawlPlane"><div id="crawlCol"></div></div></div>
+<div id="hint" class="ui">화면을 터치하면 소설이 시작됩니다.</div>
+<button id="stopStory" class="ui link" aria-label="스토리 끄기">✕</button>
+<div id="speed" class="ui"><button data-r="0.5">0.5x</button><button data-r="0.75">0.75x</button><button data-r="1" class="act">1x</button><button data-r="1.5">1.5x</button><button data-r="1.75">1.75x</button></div>
+<button id="clear" class="ui link">reset</button>
+<button id="novel" class="ui link">novel</button>
+
+<script>
+// 진단용: 휴대폰에서 오류가 나면 화면 위쪽에 빨간 글씨로 보여줍니다 (문제 해결 후 삭제 예정)
+(() => { const box = document.createElement('pre');
+  box.style.cssText = 'position:fixed;left:0;right:0;top:60px;z-index:99;margin:0;padding:8px 10px;font:11px/1.35 monospace;color:#fff;background:rgba(200,0,0,.85);white-space:pre-wrap;display:none;pointer-events:none';
+  const show = m => { box.style.display = 'block'; box.textContent += m + '\n'; if (!box.parentNode) document.body.appendChild(box); };
+  addEventListener('DOMContentLoaded', () => document.body.appendChild(box));
+  addEventListener('error', e => show('오류: ' + e.message + ' (' + (e.lineno || '') + ')'));
+  addEventListener('unhandledrejection', e => show('거부: ' + (e.reason && e.reason.message || e.reason)));
+  window.__dbg = show; })();
+</script>
+<script src="assets.js"></script>
+<script>
+(async () => {
+  const canvas = document.getElementById('gl');
+  const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, depth: true });
+  if (!gl) { document.body.textContent = 'WebGL2를 지원하지 않는 브라우저입니다.'; return; }
+
+  // ---------- 에셋 ----------
+  const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+  const paperImg = await loadImg(ASSETS.paper);
+  const vb = /viewBox="[\d.\-]+ [\d.\-]+ ([\d.]+) ([\d.]+)"/.exec(ASSETS.stamp), VBW = parseFloat(vb[1]), VBH = parseFloat(vb[2]);
+  const svgText = ASSETS.stamp.replace(/<svg /, '<svg width="' + VBW + '" height="' + VBH + '" ');
+  const stampImg = await loadImg(URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' })));
+
+  const COLS = 64, ROWS = Math.round(COLS * paperImg.height / paperImg.width);
+  const NX = COLS + 1, NY = ROWS + 1;
+  const ASPECT = paperImg.width / paperImg.height;
+  const HW = 1 / ASPECT;                                  // 종이 높이 (가로폭=1 기준)
+  const COLORS = ['#000000'];
+
+  // ---------- 연살 배치 (보내주신 그림): 세로살 1 + 위 곡선살 + 아래 곡선살 ----------
+  const ARC_A = 0.488, ARC_B1 = 0.257 * HW, ARC_B2 = 0.302 * HW;   // 가로 반지름 / 위·아래 곡선의 깊이 (가로폭=1 단위)
+  const stickDist = (u, v) => {                           // GLSL stickD 와 동일
+    const qx = u, qy = v * HW;
+    let d = Math.abs(qx - 0.5);
+    d = Math.min(d, Math.abs(Math.hypot((qx - 0.5) / ARC_A, qy / ARC_B1) - 1) * 0.4);
+    d = Math.min(d, Math.abs(Math.hypot((qx - 0.5) / ARC_A, (HW - qy) / ARC_B2) - 1) * 0.4);
+    return d;
+  };
+  const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const MASK = new Float32Array((COLS + 1) * (ROWS + 1));   // 1 = 연살 위(단단함)
+  for (let j = 0; j <= ROWS; j++) for (let i = 0; i <= COLS; i++)
+    MASK[j * (COLS + 1) + i] = 1 - smooth(0.010, 0.075, stickDist(i / COLS, j / ROWS));
+
+  // ---------- 셰이더 ----------
+  const common = `
+  uniform vec2 uRes; uniform vec2 uSize; uniform float uTime; uniform float uWind; uniform mat3 uR; uniform float uF; uniform float uAspect;
+  float stickD(vec2 uv){
+    vec2 q = vec2(uv.x, uv.y / uAspect); float hh = 1.0 / uAspect;
+    float d = abs(q.x - 0.5);
+    d = min(d, abs(length(vec2((q.x-0.5)/${ARC_A}, q.y/(0.257/uAspect))) - 1.0) * 0.4);
+    d = min(d, abs(length(vec2((q.x-0.5)/${ARC_A}, (hh-q.y)/(0.302/uAspect))) - 1.0) * 0.4);
+    return d;
+  }`;
+  const vcommon = `#version 300 es
+  ${common}
+  vec3 kiteLocal(vec2 uv, float h, float rigid){
+    float m = 1.0 - smoothstep(0.010, 0.075, stickD(uv));
+    vec3 p = vec3((uv - 0.5) * vec2(1.0, -1.0) * uSize, 0.0);
+    float t = uTime;
+    float w = sin(uv.x*5.0 + uv.y*3.0 + t*2.1)*0.5 + sin(uv.y*7.0 - t*2.7 + uv.x*2.0)*0.3 + sin(uv.x*11.0 + uv.y*9.0 + t*4.3)*0.15;
+    float z = (w * uWind * (0.35 + 0.65*uv.y) * (rigid > 0.5 ? 0.0 : 1.0 - smoothstep(0.0, 1.0, m)) + (rigid > 0.5 ? 0.0 : h)) * uSize.x * 0.16;
+    float ang = sin(t*0.7)*0.012*uWind;
+    p.xy = mat2(cos(ang), sin(ang), -sin(ang), cos(ang)) * p.xy;
+    p.xy += vec2(sin(t*0.9), cos(t*0.6)) * uSize.x * 0.004 * uWind;
+    p.z = z; p.x += z * 0.10;
+    return p;
+  }
+  vec4 project(vec3 p, out float zv){
+    p = uR * p; zv = p.z;
+    float s = uF / (uF - p.z);
+    return vec4(p.xy * s / (uRes * 0.5), -p.z / (uSize.y * 1.5), 1.0);
+  }`;
+  const vsPaper = vcommon + `
+  in vec2 aUv; in float aH; in vec2 aG;
+  out vec2 vUv; out vec3 vNl;
+  void main(){
+    float zv; float e = 0.006;
+    vec3 pc = kiteLocal(aUv, aH, 0.0);
+    vec3 pu = kiteLocal(aUv + vec2(e, 0.0), aH + aG.x * e, 0.0);
+    vec3 pv = kiteLocal(aUv + vec2(0.0, e), aH + aG.y * e, 0.0);
+    vNl = normalize(cross(pv - pc, pu - pc));            // 부드러운 정점 법선
+    gl_Position = project(pc, zv); vUv = aUv;
+  }`;
+  const fsPaper = `#version 300 es
+  precision highp float;
+  ${common}
+  in vec2 vUv; in vec3 vNl;
+  uniform sampler2D uPaper;
+  out vec4 o;
+  void main(){
+    vec3 front = texture(uPaper, vUv).rgb;
+    vec3 c = front;
+    float d = stickD(vUv);
+    if (gl_FrontFacing) {
+      c *= 1.0 - 0.06 * (1.0 - smoothstep(0.004, 0.022, d));      // 뒤의 연살이 은은히 비침
+    } else {
+      // ===== 연의 뒷면: 한지 =====
+      vec2 p = vec2(vUv.x * uAspect, vUv.y);
+      vec3 paper = mix(vec3(0.97, 0.95, 0.89), front, 0.2);
+      paper *= 0.96 + 0.04 * sin(vUv.x*600.0) * sin(vUv.y*500.0);
+      paper *= 1.0 - 0.30 * (1.0 - smoothstep(0.008, 0.03, d));     // 연살 주변 그림자/풀자국
+      float e = min(min(p.x, uAspect - p.x), min(p.y, 1.0 - p.y));
+      paper *= 1.0 - 0.10 * (1.0 - smoothstep(0.018, 0.022, e));    // 접어 붙인 가장자리
+      paper *= 1.0 - 0.18 * (1.0 - smoothstep(0.0008, 0.0016, abs(e - 0.02)));
+      c = paper;
+    }
+    vec3 n = normalize(uR * vNl); if (!gl_FrontFacing) n = -n;
+    vec3 L = normalize(vec3(-0.45, 0.55, 0.75));
+    float shade = 0.62 + 0.5 * max(dot(n, L), 0.0) / L.z * 0.8;
+    o = vec4(c * clamp(shade, 0.55, 1.12), 1.0);
+  }`;
+  const vsTube = vcommon + `
+  in vec2 aUv; in vec3 aOff; in vec3 aN; in vec2 aSP; in float aKind; in float aH;
+  out vec3 vN; out vec2 vSP; out float vKind;
+  void main(){
+    float zv;
+    gl_Position = project(kiteLocal(aUv, 0.0, 1.0) + aOff * uSize.x, zv);
+    vN = aN; vSP = aSP; vKind = aKind;
+  }`;
+  const fsTube = `#version 300 es
+  precision highp float;
+  ${common}
+  in vec3 vN; in vec2 vSP; in float vKind;
+  out vec4 o;
+  void main(){
+    vec3 nl = normalize(vN);
+    vec3 n = normalize(uR * nl);
+    vec3 L = normalize(vec3(-0.45, 0.55, 0.75));
+    float diff = max(dot(n, L), 0.0);
+    float s = vSP.x, ph = vSP.y;
+    vec3 col;
+    if (vKind < 0.5) {                                   // 대나무 (얼룩 없이 균일)
+      col = vec3(0.84, 0.66, 0.35);
+    } else {                                              // 묶은 실
+      float wr = sin(s*560.0)*0.5 + 0.5;
+      col = mix(vec3(0.96, 0.93, 0.84), vec3(0.76, 0.70, 0.55), wr);
+    }
+    float ao = 0.5 + 0.5*smoothstep(0.95, -0.2, nl.z);     // 종이에 닿은 쪽은 어둡게
+    float spec = pow(max(dot(reflect(-L, n), vec3(0.0, 0.0, 1.0)), 0.0), 26.0) * (vKind < 0.5 ? 0.45 : 0.06);
+    o = vec4(col * (0.36 + 0.85*diff) * ao + spec, 1.0);
+  }`;
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  const mkProg = (v, f) => { const p = gl.createProgram();
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, v)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; };
+  const progPaper = mkProg(vsPaper, fsPaper), progTube = mkProg(vsTube, fsTube);
+
+  // ---------- 종이 메시 ----------
+  const uv = new Float32Array(NX * NY * 2);
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const k = (j * NX + i) * 2; uv[k] = i / COLS; uv[k + 1] = j / ROWS; }
+  const idx = new Uint16Array(COLS * ROWS * 6);
+  for (let j = 0, k = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
+    const a = j * NX + i, b = a + 1, c = a + NX, d = c + 1;
+    idx.set([a, c, b, b, c, d], k); k += 6;
+  }
+  const H = new Float32Array(NX * NY), V = new Float32Array(NX * NY);
+  const vaoPaper = gl.createVertexArray(); gl.bindVertexArray(vaoPaper);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
+  let l = gl.getAttribLocation(progPaper, 'aUv'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
+  const bH = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bH); gl.bufferData(gl.ARRAY_BUFFER, H, gl.DYNAMIC_DRAW);
+  l = gl.getAttribLocation(progPaper, 'aH'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 1, gl.FLOAT, false, 0, 0);
+  const G = new Float32Array(NX * NY * 2);
+  const bG = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bG); gl.bufferData(gl.ARRAY_BUFFER, G, gl.DYNAMIC_DRAW);
+  l = gl.getAttribLocation(progPaper, 'aG'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+
+  const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paperImg);
+  gl.generateMipmap(gl.TEXTURE_2D);
+
+  // ---------- 3D 대나무 연살 메시 ----------
+  const M = 12;                                             // 단면 분할
+  const R0 = 0.0105;                                        // 대나무 반지름 (종이 가로폭 대비)
+  const tv = [], ti = [], anchors = [];                     // 정점(12 float), 인덱스, 링별 앵커(uv)
+  const addTube = (pts, r, kind, zc) => {
+    const n = pts.length, rings = [];
+    const tan = i => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+      const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; return [dx / L, dy / L]; };
+    let s = 0;
+    for (let i = 0; i < n; i++) {
+      if (i) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      rings.push({ p: pts[i], t: tan(i), k: 1, s });
+    }
+    const t0 = rings[0].t, tn = rings[n - 1].t, p0 = pts[0], pn = pts[n - 1];
+    rings.unshift({ p: [p0[0] - t0[0] * r * 0.2, p0[1] - t0[1] * r * 0.2], t: t0, k: 0.8, s: -r * 0.2 },
+                  { p: [p0[0] - t0[0] * r * 0.5, p0[1] - t0[1] * r * 0.5], t: t0, k: 0.0, s: -r * 0.5 });
+    rings.push({ p: [pn[0] + tn[0] * r * 0.2, pn[1] + tn[1] * r * 0.2], t: tn, k: 0.8, s: s + r * 0.2 },
+               { p: [pn[0] + tn[0] * r * 0.5, pn[1] + tn[1] * r * 0.5], t: tn, k: 0.0, s: s + r * 0.5 });
+    // unshift 순서 보정: [0.0, 0.8, ...] 이 되도록 앞 두 개를 교체
+    [rings[0], rings[1]] = [rings[1], rings[0]];
+    const base = tv.length / 12;
+    for (const rg of rings) {
+      const nx = -rg.t[1], ny = rg.t[0];                     // 곡선 법선 (가로폭 단위, y 아래로)
+      const u = rg.p[0], v = rg.p[1] * ASPECT;
+      anchors.push([u, v]);
+      for (let j = 0; j <= M; j++) {
+        const ph = j / M * Math.PI * 2, c = Math.cos(ph), sn = Math.sin(ph), rr = r * rg.k;
+        // aUv(2) aOff(3, 로컬: x 오른쪽 / y 위 / z 앞) aN(3) aSP(2) aKind(1) aH(1)
+        tv.push(u, v, nx * c * rr, -ny * c * rr, zc + sn * rr, nx * c, -ny * c, sn, rg.s, ph, kind, 0);
+      }
+    }
+    for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < M; j++) {
+      const a = base + i * (M + 1) + j, b = a + 1, c = a + M + 1, d = c + 1;
+      ti.push(a, c, b, b, c, d);
+    }
+  };
+  const line = (x0, y0, x1, y1, n) => Array.from({ length: n + 1 }, (_, i) => [x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n]);
+  const arc = (top, n) => Array.from({ length: n + 1 }, (_, i) => { const th = Math.PI * i / n;
+    return [0.5 + ARC_A * Math.cos(th), top ? ARC_B1 * Math.sin(th) : HW - ARC_B2 * Math.sin(th)]; });
+  addTube(line(0.5, 0, 0.5, HW, 90), R0, 0, -R0 * 1.2);                // 세로 중심살
+  addTube(arc(true, 100), R0 * 0.8, 0, -R0 * 0.8 * 1.2);              // 위 곡선살
+  addTube(arc(false, 100), R0 * 0.8, 0, -R0 * 0.8 * 1.2);             // 아래 곡선살
+  for (const y of [ARC_B1, HW - ARC_B2])                                // 곡선살과 세로살을 묶은 실
+    addTube(line(0.5, y - 0.02, 0.5, y + 0.02, 6), R0 * 1.4, 1, -R0 * 1.4 * 1.2 + 0.0);
+  const tubeData = new Float32Array(tv), tubeIdx = new Uint32Array(ti);
+  const tubeH = new Float32Array(tubeData.length / 12);
+  const vaoTube = gl.createVertexArray(); gl.bindVertexArray(vaoTube);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, tubeData, gl.STATIC_DRAW);
+  [['aUv', 2, 0], ['aOff', 3, 2], ['aN', 3, 5], ['aSP', 2, 8], ['aKind', 1, 10]].forEach(([nm, sz, off]) => {
+    const a = gl.getAttribLocation(progTube, nm); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, sz, gl.FLOAT, false, 48, off * 4); });
+  const bTubeH = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bTubeH); gl.bufferData(gl.ARRAY_BUFFER, tubeH, gl.DYNAMIC_DRAW);
+  l = gl.getAttribLocation(progTube, 'aH'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 1, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tubeIdx, gl.STATIC_DRAW);
+  const sampleH = (u, v) => {
+    const x = Math.max(0, Math.min(1, u)) * COLS, y = Math.max(0, Math.min(1, v)) * ROWS;
+    const i = Math.min(COLS - 1, Math.floor(x)), j = Math.min(ROWS - 1, Math.floor(y)), fx = x - i, fy = y - j, k = j * NX + i;
+    return (H[k] * (1 - fx) + H[k + 1] * fx) * (1 - fy) + (H[k + NX] * (1 - fx) + H[k + NX + 1] * fx) * fy;
+  };
+
+  // ---------- 도장 소리 ----------
+  // 음높이는 그대로 두고 속도만 빠르게 (WSOLA 타임스트레치)
+  const stretch = (ctx, buf, speed) => {
+    const N = 1024, Hs = N / 2, Ha = Hs * speed, D = 256, len = buf.length, outLen = Math.floor(len / speed) + N;
+    const out = ctx.createBuffer(buf.numberOfChannels, outLen, buf.sampleRate);
+    const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+    const ref = buf.getChannelData(0), offs = [0];                    // 프레임마다 고른 입력 위치 (모든 채널 공통)
+    let prev = 0;
+    for (let k = 1; Math.round(k * Ha) < len; k++) {
+      const target = Math.round(k * Ha), want = prev + Hs; let best = target, bestC = -Infinity;
+      for (let d = -D; d <= D; d += 2) {
+        const p = target + d; if (p < 0 || p + N > len || want + N > len) continue;
+        let c = 0; for (let i = 0; i < N; i += 4) c += ref[want + i] * ref[p + i];
+        if (c > bestC) { bestC = c; best = p; }
+      }
+      offs.push(best); prev = best;
+    }
+    for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+      const x = buf.getChannelData(ch), y = out.getChannelData(ch);
+      offs.forEach((p, k) => { const o = k * Hs; for (let i = 0; i < N && o + i < outLen; i++) if (p + i < len) y[o + i] += x[p + i] * win[i]; });
+    }
+    return out;
+  };
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const SOUND_SPEED = 2;   // 재생 속도 (1 = 원래 속도, 음높이는 유지)
+  const actx = AC ? new AC() : null; let stampBuf = null;
+  if (actx) fetch(ASSETS.sound).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => actx.decodeAudioData(b, ok, no)))
+    .then(buf => { stampBuf = SOUND_SPEED === 1 ? buf : stretch(actx, buf, SOUND_SPEED); }).catch(e => console.warn('sound', e));
+  const unlock = () => { if (actx && actx.state !== 'running') actx.resume(); };
+  const playStamp = () => { if (!actx || !stampBuf) return; unlock();
+    const src = actx.createBufferSource(); src.buffer = stampBuf; src.connect(actx.destination); src.start(); };
+
+  // ---------- 배경 나레이션 (처음 터치하면 시작, 끝나면 잠깐 쉬고 반복) ----------
+  const bgm = new Audio(ASSETS.bgm); bgm.volume = 1; bgm.preload = 'auto';
+  bgm.addEventListener('error', () => window.__dbg && window.__dbg('소리 파일 오류 code=' + (bgm.error && bgm.error.code)));
+  const speedEl = document.getElementById('speed');
+  bgm.preservesPitch = true; bgm.webkitPreservesPitch = true;
+  speedEl.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); bgm.playbackRate = parseFloat(b.dataset.r);
+    speedEl.querySelectorAll('button').forEach(x => x.classList.toggle('act', x === b)); });
+  const hintEl = document.getElementById('hint'), stopBtn = document.getElementById('stopStory'), novelBtn = document.getElementById('novel');
+  let bgmOn = false, stopped = false, loopTimer = null;
+  const startBgm = () => { if (bgmOn || stopped) return; bgm.play().then(() => { bgmOn = true; hintEl.style.opacity = 0; }).catch(e => { if (e && e.name !== 'NotAllowedError') window.__dbg && window.__dbg('소리 재생 실패: ' + e.name); }); };
+  bgm.addEventListener('ended', () => { loopTimer = setTimeout(() => { if (!stopped) bgm.play().catch(() => {}); }, 4000); });
+  startBgm();
+  const stopStory = () => { stopped = true; clearTimeout(loopTimer); bgm.pause(); bgm.currentTime = 0; hintEl.style.opacity = 0;
+    crawl.classList.remove('on'); dim.classList.remove('on'); stopBtn.classList.remove('on'); speedEl.classList.remove('on'); novelBtn.classList.add('on'); };
+  novelBtn.onclick = e => { e.stopPropagation(); clearTimeout(loopTimer); stopped = false; bgm.currentTime = 0; bgm.play().then(() => { bgmOn = true; }).catch(() => {}); };
+  stopBtn.onclick = e => { e.stopPropagation(); stopStory(); };
+
+  // ---------- 오프닝 크롤: 나레이션 시간에 맞춰 문장이 아래에서 위로 ----------
+  const CRAWL = {"starts": [0.6, 9.98, 24.6, 40.18, 53.58, 63.68, 75.87, 85.61], "paras": ["“내가 이 세상에서 제일가는 깜찍이 소다!!” 라고 주장하는 한 소가 있었습니다.", "하루는 이 소가 소화불량이 생겨 더 이상 안 깜찍이 소가 될 수도 있다는 사실에 불안에 떨며 소화기내과에 방문하였습니다.", "그러나 단체로 식중독에 걸린 검은 갈매기파 때문에 대기 칠십칠 번을 받은 깜찍이 소는 점점 깜찍함을 잃어가고 있었습니다.", "그때 손이 달린 모자가 나타나 검은 갈매기파를 모두 처치해 깜찍이 소가 진료를 받을 수 있게 되었습니다.", "진료실에 들어가니 의사 선생님이 하는 말, “변기를 처방해 드리겠습니다.”", "처방받은 변기 덕분에 쾌차한 깜찍이 소는 마침내 설탕처럼 빛나는 안광을 되찾았습니다.", "변기 아래에 숨어 있던 다람쥐 기사님 일곱 마리가 나타나 축하해 주었습니다.", "“역시 너는 세상에서 제일가는 깜찍이 소야!!”"]};
+  const crawl = document.getElementById('crawl'), plane = document.getElementById('crawlPlane'), col = document.getElementById('crawlCol');
+  const crawlEls = CRAWL.paras.map(t => { const p = document.createElement('p'); p.innerHTML = t.replace(/[“”]/g, m => '<span class="q">' + m + '</span>'); col.appendChild(p); return p; });
+  let crawlSpeed = 30;
+  const layoutCrawl = () => {
+    const cw = Math.min(innerWidth * 0.98, 920), fw = Math.min(innerWidth * 0.88, 620);   // cw: 글자 줄 폭, fw: 글자 크기 기준
+    crawl.style.setProperty('--cw', cw + 'px'); crawl.style.setProperty('--cf', Math.max(16, Math.min(fw / 18.5, 34)) + 'px');
+    const hs = crawlEls.map(p => p.offsetHeight || 0);
+    crawlSpeed = 30;                                           // 문단들이 겹치지 않을 최소 속도
+    CRAWL.starts.forEach((t, i) => { const nx = i + 1 < CRAWL.starts.length ? CRAWL.starts[i + 1] : t + 10;
+      crawlSpeed = Math.max(crawlSpeed, (hs[i] + 36) / (nx - t)); });
+    crawlEls.forEach((p, i) => { p.style.top = (CRAWL.starts[i] * crawlSpeed) + 'px'; });
+  };
+  document.fonts.ready.then(layoutCrawl); layoutCrawl();
+  addEventListener('resize', layoutCrawl);
+  const dim = document.getElementById('dim');
+  bgm.addEventListener('play', () => { if (stopped) return; crawl.classList.add('on'); dim.classList.add('on'); stopBtn.classList.add('on'); speedEl.classList.add('on'); novelBtn.classList.remove('on'); });
+  bgm.addEventListener('ended', () => { crawl.classList.remove('on'); dim.classList.remove('on'); stopBtn.classList.remove('on'); speedEl.classList.remove('on'); novelBtn.classList.add('on'); });
+  const ft = /crawlt=([\d.]+)/.exec(location.hash), fakeT = ft ? parseFloat(ft[1]) : null;
+  if (fakeT !== null) { crawl.classList.add('on'); dim.classList.add('on'); }
+  const updateCrawl = () => {
+    const planeH = plane.offsetHeight, lead = 0.4;
+    col.style.transform = 'translateY(' + (planeH - 40 - crawlSpeed * ((fakeT !== null ? fakeT : bgm.currentTime) + lead)) + 'px)';
+  };
+
+  // ---------- 배경 도장 (연 앞에 찍힘) ----------
+  const sc = document.getElementById('stamps'), sctx = sc.getContext('2d');
+  const clearBtn = document.getElementById('clear');
+  const tintCache = {};
+  const tint = color => {
+    if (tintCache[color]) return tintCache[color];
+    const w = 640, h = Math.round(w * VBH / VBW);
+    const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d');
+    x.drawImage(stampImg, 0, 0, w, h);
+    x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, w, h);
+    return (tintCache[color] = c);
+  };
+  let stamps = [], stampsDirty = true;
+  const addStamp = (cx, cy) => {
+    stamps.push({ x: cx / W, y: cy / Hh, rot: (Math.random() - 0.5) * 0.8,
+      color: COLORS[Math.floor(Math.random() * COLORS.length)], t0: performance.now() });
+    stampsDirty = true; clearBtn.classList.add('on');
+  };
+  const DUR = 420;
+  const drawStamps = now => {
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0); sctx.clearRect(0, 0, W, Hh);
+    const sw = Math.min(W * 0.1, 170);
+    let animating = false;
+    for (const s of stamps) {
+      const t = Math.max(0, Math.min(1, (now - s.t0) / DUR));
+      if (t < 1) animating = true;
+      const e = 1 - Math.pow(1 - Math.min(1, t / 0.6), 3);
+      const scale = 1 + 0.9 * (1 - e) * (1 - e) - 0.06 * Math.sin(Math.PI * Math.max(0, t - 0.5) * 2) * (1 - t);
+      const img = tint(s.color), w = sw * scale, h = w * img.height / img.width;
+      sctx.save(); sctx.globalAlpha = Math.min(1, t * 6); sctx.translate(s.x * W, s.y * Hh); sctx.rotate(s.rot);
+      sctx.drawImage(img, -w / 2, -h / 2, w, h); sctx.restore();
+    }
+    stampsDirty = animating;
+  };
+  clearBtn.onclick = () => { stamps = []; stampsDirty = true; clearBtn.classList.remove('on'); };
+
+  // ---------- 레이아웃 ----------
+  let dpr = 1, W = 0, Hh = 0, pw = 0, ph = 0;
+  const resize = () => {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = innerWidth; Hh = innerHeight;
+    for (const c of [canvas, sc]) { c.width = Math.round(W * dpr); c.height = Math.round(Hh * dpr); }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    ph = Hh * 0.78; pw = ph * ASPECT; if (pw > W * 0.8) { pw = W * 0.8; ph = pw / ASPECT; }
+    stampsDirty = true;
+  };
+  addEventListener('resize', resize); resize();
+
+  // ---------- 회전 ----------
+  let yaw = 0, pitch = 0, yawV = 0, flipTarget = null;
+  const hm = /yaw=([\d.\-]+)/.exec(location.hash); if (hm) yaw = parseFloat(hm[1]);
+  const rot = () => {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cx = Math.cos(pitch), sx = Math.sin(pitch);
+    return [[cy, 0, sy], [sx * sy, cx, -sx * cy], [-cx * sy, sx, cx * cy]];
+  };
+  const F = () => ph * dpr * 2.2;
+  const toUv = (cx, cy) => {                              // 화면 좌표 → 종이 uv (회전 반영)
+    const R = rot(), f = F(), sx = (cx - W / 2) * dpr, sy = -(cy - Hh / 2) * dpr;
+    const a = R[0][2] * sx + R[1][2] * sy - R[2][2] * f, b = R[2][2] * f;
+    if (Math.abs(a) < 1e-3) return null;
+    const t = -b / a; if (t <= 0) return null;
+    const px = t * sx, py = t * sy, pz = f * (1 - t);
+    const x = R[0][0] * px + R[1][0] * py + R[2][0] * pz, y = R[0][1] * px + R[1][1] * py + R[2][1] * pz;
+    return [x / (pw * dpr) + 0.5, -y / (ph * dpr) + 0.5];
+  };
+
+  // ---------- 상호작용 ----------
+  let gust = 0, pressed = false, last = null, down = null;
+  const poke = (u, v, amt, rad) => {                      // 연살 위는 거의 안 눌림
+    const gx = u * COLS, gy = v * ROWS, r = rad * COLS;
+    const x0 = Math.max(0, Math.floor(gx - r * 2)), x1 = Math.min(COLS, Math.ceil(gx + r * 2));
+    const y0 = Math.max(0, Math.floor(gy - r * 2)), y1 = Math.min(ROWS, Math.ceil(gy + r * 2));
+    for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
+      const d2 = ((i - gx) ** 2 + (j - gy) ** 2) / (r * r), k = j * NX + i;
+      V[k] += amt * Math.exp(-d2 * 1.5) * (1 - 0.95 * MASK[k]);
+    }
+  };
+  const hint = document.getElementById('hint');
+  canvas.addEventListener('pointerdown', e => {
+    canvas.setPointerCapture(e.pointerId); canvas.classList.add('drag');
+    pressed = true; last = { x: e.clientX, y: e.clientY }; down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
+    flipTarget = null; yawV = 0; hint.style.opacity = 0; unlock(); startBgm();
+  });
+  canvas.addEventListener('pointermove', e => {
+    const dx = last ? e.clientX - last.x : 0, dy = last ? e.clientY - last.y : 0;
+    if (pressed) {
+      down.moved += Math.hypot(dx, dy);
+      if (down.moved > 8) {
+        yaw += dx * 0.011; yawV = dx * 0.011; pitch = Math.max(-1.0, Math.min(1.0, pitch + dy * 0.008));
+        gust = Math.min(gust + Math.hypot(dx, dy) * 0.003, 3);
+      }
+    } else if (e.pointerType === 'mouse') {
+      const q = toUv(e.clientX, e.clientY);
+      if (q) poke(q[0], q[1], Math.min(Math.hypot(dx, dy), 60) * 0.003, 0.1);
+    }
+    last = { x: e.clientX, y: e.clientY };
+  });
+  const end = e => {
+    startBgm();
+    if (!pressed) return; pressed = false; last = null; canvas.classList.remove('drag');
+    if (e.type === 'pointerup' && down && down.moved <= 8 && performance.now() - down.t < 600) {
+      addStamp(e.clientX, e.clientY);
+      const q = toUv(e.clientX, e.clientY);
+      if (q) poke(q[0], q[1], -0.3, 0.12);
+      gust = Math.min(gust + 1.2, 3);
+    }
+  };
+  canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  if (location.hash.includes('demo')) [[.12,.2],[.88,.35],[.15,.7],[.85,.85],[.5,.08]].forEach(([u,v],i) =>
+    setTimeout(() => addStamp(u * W, v * Hh), 300 + i * 150));
+  const dm = /poke=([\d.]+),([\d.]+)/.exec(location.hash);          // 테스트용: 해당 uv를 누른 상태로 시작
+  if (dm) setTimeout(() => { for (let n = 0; n < 6; n++) poke(+dm[1], +dm[2], -0.35, 0.16); }, 200);
+
+  // ---------- 물결 시뮬레이션 (연살 위는 단단하게) + 루프 ----------
+  gl.clearColor(0, 0, 0, 0);
+  const tmp = new Float32Array(NX * NY);
+  const step = () => {
+    const C = 0.22, DAMP = 0.985, K = 0.004;
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+      const k = j * NX + i, h = H[k];
+      const l = H[i > 0 ? k - 1 : k], r = H[i < COLS ? k + 1 : k];
+      const u = H[j > 0 ? k - NX : k], d = H[j < ROWS ? k + NX : k];
+      tmp[k] = (l + r + u + d) * 0.25 - h;
+    }
+    for (let k = 0; k < H.length; k++) {
+      const m = MASK[k];
+      let v = (V[k] + tmp[k] * C * 2 - H[k] * K) * DAMP * (1 - Math.pow(m, 3));
+      if (v > 0.12) v = 0.12; else if (v < -0.12) v = -0.12;
+      V[k] = v; H[k] = (H[k] + v) * (1 - Math.pow(m, 3));
+    }
+  };
+  const setU = (p, R, f) => {
+    const U = n => gl.getUniformLocation(p, n), m = new Float32Array(9);
+    for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) m[c * 3 + r] = R[r][c];
+    gl.uniformMatrix3fv(U('uR'), false, m); gl.uniform1f(U('uF'), f);
+    gl.uniform2f(U('uRes'), canvas.width, canvas.height); gl.uniform2f(U('uSize'), pw * dpr, ph * dpr);
+    gl.uniform1f(U('uTime'), performance.now() / 1000); gl.uniform1f(U('uWind'), 0.6 + gust); gl.uniform1f(U('uAspect'), ASPECT);
+  };
+  const loop = () => {
+    if (flipTarget !== null) { const d = flipTarget - yaw; yaw += d * 0.08; gust = Math.min(gust + Math.abs(d) * 0.01, 3);
+      if (Math.abs(d) < 0.002) { yaw = flipTarget; flipTarget = null; } }
+    else if (!pressed) { yaw += yawV; yawV *= 0.95; if (Math.abs(yawV) < 1e-4) yawV = 0; gust = Math.min(gust + Math.abs(yawV) * 0.5, 3); }
+    if (!pressed) pitch *= 0.96;
+    updateCrawl();
+    step(); step(); gust *= 0.97;
+    if (stampsDirty) drawStamps(performance.now());
+
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const R = rot(), f = F();
+
+    gl.useProgram(progPaper); setU(progPaper, R, f);
+    gl.uniform1i(gl.getUniformLocation(progPaper, 'uPaper'), 0);
+    gl.bindVertexArray(vaoPaper);
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {          // 높이 기울기 → 부드러운 음영
+      const k = j * NX + i, i0 = i > 0 ? k - 1 : k, i1 = i < COLS ? k + 1 : k, j0 = j > 0 ? k - NX : k, j1 = j < ROWS ? k + NX : k;
+      G[k * 2] = (H[i1] - H[i0]) * COLS / ((i > 0) + (i < COLS)); G[k * 2 + 1] = (H[j1] - H[j0]) * ROWS / ((j > 0) + (j < ROWS));
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, bH); gl.bufferSubData(gl.ARRAY_BUFFER, 0, H);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bG); gl.bufferSubData(gl.ARRAY_BUFFER, 0, G);
+    gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
+
+    gl.useProgram(progTube); setU(progTube, R, f);
+    gl.bindVertexArray(vaoTube);
+        gl.drawElements(gl.TRIANGLES, tubeIdx.length, gl.UNSIGNED_INT, 0);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+})().catch(e => { console.error(e); document.body.insertAdjacentHTML('beforeend', '<pre style="padding:20px;background:#fff;position:relative">' + e.message + '</pre>'); });
+</script>
+</body>
+</html>
